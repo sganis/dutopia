@@ -4,7 +4,7 @@ The cluster cannot build. Compile on a Linux host, package the artifacts into a
 thin image, push, apply.
 
 ```
-Linux host:  build-linux.sh -> dist/  -> podman build -> push
+Linux host:  build-linux.sh -> deploy/ -> podman build -> push
                 dudb        -> data.db ──────────────────────> PVC
 OpenShift:                                                     oc apply
 ```
@@ -31,26 +31,23 @@ git clone <repo> && cd dutopia
 ./deploy/build-linux.sh
 ```
 
-Output: `dist/{duapi,dudb,public}` for the image, other binaries in
-`target/release/`. The script prints the minimum glibc the binary needs.
+Output: `deploy/duapi` and `deploy/public/`, next to `deploy/Dockerfile`; the
+other binaries (dudb, duscan, dusum) stay in `target/release/`. The script
+prints the minimum glibc the binary needs.
 
-## 3. Pick the base image to match glibc
+## 3. The base image
 
-A binary built on a newer glibc than the runtime dies with `GLIBC_2.3x not found`.
-
-| Build host   | glibc | Base image in `deploy/Dockerfile` |
-|--------------|-------|-----------------------------------|
-| RHEL/Rocky 9 | 2.34  | `ubi9/ubi-minimal` (default)      |
-| RHEL/Rocky 8 | 2.28  | `ubi8/ubi-minimal`                |
-| Ubuntu 22.04 | 2.35  | `ubuntu:22.04`                    |
-| Ubuntu 24.04 | 2.39  | `ubuntu:24.04`                    |
-
-Older build host than runtime is always safe. The reverse is not.
+`deploy/Dockerfile` is `FROM registry.redhat.io/hi/core-runtime:latest`, Red
+Hat's Hardened Image: glibc 2.43, so a duapi built on RHEL/Rocky 8 or 9 or
+Ubuntu 22.04/24.04 runs on it. A binary built on a glibc newer than the image's
+dies with `GLIBC_2.xx not found`. `registry.redhat.io` needs a Red Hat login (the
+cluster has a pull secret); without one, build from
+`registry.access.redhat.com/hi/core-runtime:latest`.
 
 ## 4. Build and push the image
 
 ```bash
-podman build -f deploy/Dockerfile -t registry.corp.local/dutopia/duapi:4.0.26 .
+podman build -t registry.corp.local/dutopia/duapi:4.0.26 deploy/
 podman push registry.corp.local/dutopia/duapi:4.0.26
 ```
 
@@ -198,8 +195,8 @@ schedule, rerun, restore and troubleshooting: **[TRASH.md](TRASH.md)**.
   match the Route host exactly and be registered in Keycloak.
 - **`JWT_SECRET`** — `duapi` exits at startup if unset.
 - **Random UID** — `restricted-v2` overrides `USER 1001` with a random UID in
-  group 0. The Dockerfile's `chgrp -R 0 /app && chmod -R g=u /app` is what keeps
-  `/app` readable. Do not remove it.
+  group 0. `/app` is root-owned and world-readable (`duapi` 0755), and duapi
+  writes only to its volumes (`/data`, `/tmp`), so any UID runs it.
 - **TLS** terminates at the Route. Leave `TLS_CERT`/`TLS_KEY` unset; setting
   only one is fatal.
 - **Port 8080** is the default and is above 1024 — no SCC change needed.

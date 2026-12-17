@@ -140,7 +140,7 @@ apply. Full runbook in [deploy/README.md](deploy/README.md).
 
 ```bash
 ./deploy/build-linux.sh                                   # on the Linux host
-podman build -f deploy/Dockerfile -t <registry>/duapi:<v> .
+podman build -t <registry>/duapi:<v> deploy/
 oc apply -f deploy/openshift/duapi.yaml
 ```
 

@@ -1,12 +1,14 @@
 # OpenShift Deployment (TFS → BuildConfig)
 
 This is the production flow. The pod never builds anything — all build
-artifacts (`cloud/duapi` binary + `cloud/public/` SPA) are committed to git,
-and the OpenShift BuildConfig just runs the root `Dockerfile`, which is
-`FROM ubi9` + `COPY cloud .`.
+artifacts (`deploy/duapi` binary + `deploy/public/` SPA) are committed to git,
+and the OpenShift BuildConfig just runs `deploy/Dockerfile` with `deploy/` as
+its context (`contextDir: deploy`, `dockerfilePath: Dockerfile`, no inline
+`dockerfile:`): `FROM registry.redhat.io/hi/core-runtime` (Red Hat's Hardened
+Image) + `COPY duapi public`.
 
 ```
-bump version → cargo build → bun run build → copy to cloud/ → commit → push (TFS)
+bump version → cargo build → bun run build → copy to deploy/ → commit → push (TFS)
     → oc start-build dutopia (peasd-ssdapps-dev) → imagestream dutopia:latest → rollout
 ```
 
@@ -16,7 +18,9 @@ bump version → cargo build → bun run build → copy to cloud/ → commit →
 - OpenShift project: `peasd-ssdapps-dev`, server `https://api.ocpb.enp.aramco.com.sa:6443`
 - `oc` binary: `/red/ssd/usr/ganissa/oc/oc`
 - bun binary: `/red/ssd/appl/rh8/bin/bun`
-- BuildConfig `dutopia` → ImageStreamTag `dutopia:latest`; Deployment `dutopia`,
+- BuildConfig `dutopia` (Git source = TFS, `contextDir: deploy`) → ImageStreamTag
+  `dutopia:latest`; it pulls the base from `registry.redhat.io`, so the build needs
+  the cluster's Red Hat pull secret. Deployment `dutopia`,
   Route `dutopia.apps.ocpb.enp.aramco.com.sa` (edge TLS), PVC `dutopia-pvc` (30Gi,
   mounted at `/data`, holds `data.db`)
 - Version lives in `Cargo.toml` AND `browser/package.json` — bump both to the
@@ -34,9 +38,9 @@ cargo build --release
 cd browser && bun run build && cd ..
 
 # 3. Refresh committed artifacts
-rm -rf cloud/public
-cp -r browser/public cloud/public
-cp target/release/duapi cloud/duapi
+rm -rf deploy/public
+cp -r browser/public deploy/public
+cp target/release/duapi deploy/duapi
 
 # 4. Commit and push
 git add -A && git commit -m "<message>" && git push origin master
@@ -55,5 +59,6 @@ oc rollout status deploy/dutopia -n peasd-ssdapps-dev
   the identity domain, then `oc rsync` the `data.db` into the PVC and
   `oc rollout restart deploy/dutopia` (details in `deploy/README.md` §5–7).
 - `deploy/README.md` describes an alternative podman-push flow that is NOT
-  what we use; `deploy/openshift/duapi.yaml` is a template, not the live
+  what we use (same `deploy/Dockerfile`, built with podman and pushed to a
+  registry); `deploy/openshift/duapi.yaml` is a template, not the live
   deployment (the live one lives in the `peasd-ssdapps-dev` project).
