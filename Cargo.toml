@@ -1,6 +1,6 @@
 [package]
 name = "dutopia"
-version = "4.0.44"
+version = "4.0.45"
 authors = ["SAG <sganis@gmail.com>"]
 edition = "2024"
 
